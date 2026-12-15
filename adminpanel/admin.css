@@ -401,3 +401,4 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .notification-button, .topbar-divider { display: none; }
   .teacher-id-row { align-items: stretch; flex-direction: column; }
 }
+body.auth-pending .app-shell { visibility: hidden; }

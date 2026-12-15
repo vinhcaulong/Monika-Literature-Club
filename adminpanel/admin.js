@@ -1,32 +1,20 @@
 "use strict";
 
-const firebaseConfig = {
-  apiKey: "AIzaSyA9-dJQmGoeN7WuvEM040KFvCmDxOy-SPs",
-  authDomain: "monika-s-literature-club.firebaseapp.com",
-  projectId: "monika-s-literature-club",
-  storageBucket: "monika-s-literature-club.firebasestorage.app",
-  messagingSenderId: "42478800819",
-  appId: "1:42478800819:web:825c4313e52e018bebc5c6",
-  measurementId: "G-Z1KZ21R2JN"
-};
+import { auth as sharedAuth, db as sharedDb, isTeacher } from "../Y/firebase.js";
+
 let firebaseApi = null;
 let firebaseAuth = null;
 let firestore = null;
-let firebaseStorage = null;
 let signedInUser = null;
 let language = localStorage.getItem("monika-studio-language") || "vi";
 try {
-  const [appSdk, authSdk, firestoreSdk, storageSdk] = await Promise.all([
-    import("https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js"),
+  const [authSdk, firestoreSdk] = await Promise.all([
     import("https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js"),
-    import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js"),
-    import("https://www.gstatic.com/firebasejs/13.5.1/firebase-storage.js")
+    import("https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js")
   ]);
-  const firebaseApp = appSdk.initializeApp(firebaseConfig);
-  firebaseAuth = authSdk.getAuth(firebaseApp);
-  firestore = firestoreSdk.getFirestore(firebaseApp);
-  firebaseStorage = storageSdk.getStorage(firebaseApp);
-  firebaseApi = { ...authSdk, ...firestoreSdk, ...storageSdk };
+  firebaseAuth = sharedAuth;
+  firestore = sharedDb;
+  firebaseApi = { ...authSdk, ...firestoreSdk };
 } catch (error) {
   console.error("Firebase SDK could not be loaded.", error);
 }
@@ -156,7 +144,7 @@ let editing = null;
 let toastTimer;
 
 function teacherUid() { return (state.settings.teacherId || "").trim(); }
-function canSyncCloud() { return Boolean(firebaseApi && firebaseAuth && signedInUser && teacherUid() && signedInUser.uid === teacherUid()); }
+function canSyncCloud() { return Boolean(firebaseApi && firebaseAuth && isTeacher(signedInUser) && teacherUid() && signedInUser.uid === teacherUid()); }
 function setCloudStatus(kind, message) {
   const box = document.getElementById("cloudState");
   box.className = "cloud-state " + kind;
@@ -175,11 +163,38 @@ function cloudErrorText(error) {
 async function cloudWrite(collectionName, id, data) {
   if (!canSyncCloud()) return;
   const payload = { ...data, teacherId: teacherUid(), syncedAt: firebaseApi.serverTimestamp() };
-  ["image", "avatarImage", "heroImage", "logoImage"].forEach(function (field) {
-    if (typeof payload[field] === "string" && payload[field].startsWith("data:")) delete payload[field];
-  });
   try {
+    for (const field of ["image", "avatarImage"]) {
+      if (typeof payload[field] === "string" && payload[field].startsWith("data:image/") && payload[field].length > 420 * 1024) {
+        payload[field] = await compressImageData(payload[field]);
+      }
+    }
+    const estimatedBytes = new Blob([JSON.stringify({ ...payload, syncedAt: null })]).size;
+    if (estimatedBytes > 800 * 1024) {
+      setCloudStatus("error", "Lá»—i Ä‘á»“ng bá»™ Firebase");
+      notify("Nội dung quá lớn để lưu an toàn trong Firestore. Hãy giảm dung lượng ảnh hoặc nội dung.", "error");
+      return;
+    }
     await firebaseApi.setDoc(firebaseApi.doc(firestore, "teachers", teacherUid(), collectionName, String(id)), payload, { merge: true });
+    if (collectionName === "lessons") {
+      const publicRef = firebaseApi.doc(firestore, "publishedLessons", String(id));
+      if (data.status === "published") {
+        const publicPayload = {
+          id: String(id),
+          title: data.title || "",
+          category: data.category || "",
+          summary: data.summary || "",
+          body: data.body || "",
+          status: "published",
+          image: typeof data.image === "string" && data.image.startsWith("data:image/") ? data.image : "",
+          semester: data.semester || "",
+          order: Math.max(1, Math.floor(Number(data.order) || 1)),
+          updatedAt: Number(data.updatedAt) || Date.now(),
+          syncedAt: firebaseApi.serverTimestamp()
+        };
+        await firebaseApi.setDoc(publicRef, publicPayload, { merge: true });
+      } else await firebaseApi.deleteDoc(publicRef);
+    }
     setCloudStatus("connected", "Đã đồng bộ Firebase");
   } catch (error) {
     console.error("Firestore write failed", error);
@@ -190,22 +205,16 @@ async function cloudWrite(collectionName, id, data) {
 
 async function cloudDelete(collectionName, id) {
   if (!canSyncCloud()) return;
-  try { await firebaseApi.deleteDoc(firebaseApi.doc(firestore, "teachers", teacherUid(), collectionName, String(id))); }
+  try {
+    await firebaseApi.deleteDoc(firebaseApi.doc(firestore, "teachers", teacherUid(), collectionName, String(id)));
+    if (collectionName === "lessons") await firebaseApi.deleteDoc(firebaseApi.doc(firestore, "publishedLessons", String(id)));
+  }
   catch (error) { console.error("Firestore delete failed", error); notify(cloudErrorText(error), "error"); }
 }
 
-async function uploadImageToCloud(dataUrl, folder, id) {
-  if (!dataUrl || !dataUrl.startsWith("data:") || !canSyncCloud() || !firebaseStorage) return dataUrl;
-  try {
-    const path = "teachers/" + teacherUid() + "/" + folder + "/" + id;
-    const imageRef = firebaseApi.ref(firebaseStorage, path);
-    await firebaseApi.uploadString(imageRef, dataUrl, "data_url");
-    return await firebaseApi.getDownloadURL(imageRef);
-  } catch (error) {
-    console.error("Firebase Storage upload failed", error);
-    notify("Không tải được ảnh lên Firebase Storage. Ảnh vẫn được lưu trên thiết bị này.", "error");
-    return dataUrl;
-  }
+async function prepareImageForFirestore(dataUrl) {
+  if (!dataUrl) return "";
+  return dataUrl.startsWith("data:image/") && dataUrl.length > 420 * 1024 ? compressImageData(dataUrl) : dataUrl;
 }
 
 async function loadCloudData() {
@@ -222,12 +231,14 @@ async function loadCloudData() {
       const remoteItems = snapshots[index].docs.map(function (entry) {
         const remote = entry.data();
         const local = localById.get(entry.id);
-        return { ...remote, id: entry.id, image: local?.image || remote.image || "" };
+        const remoteImage = typeof remote.image === "string" && remote.image.startsWith("data:image/") ? remote.image : "";
+        return { ...remote, id: entry.id, image: local?.image?.startsWith("data:image/") ? local.image : (remoteImage || "") };
       });
       const remoteIds = new Set(remoteItems.map(function (item) { return item.id; }));
       const localOnly = state.items[key].filter(function (item) { return !remoteIds.has(item.id); });
       state.items[key] = remoteItems.concat(localOnly);
       localOnly.forEach(function (item) { void cloudWrite(key, item.id, item); });
+      if (key === "lessons") remoteItems.forEach(function (item) { void cloudWrite(key, item.id, item); });
     });
     const usersSnapshot = await firebaseApi.getDocs(firebaseApi.collection(firestore, "teachers", teacherUid(), "users"));
     if (!usersSnapshot.empty) state.users = usersSnapshot.docs.map(function (entry) { return { ...entry.data(), id: entry.id }; });
@@ -237,8 +248,10 @@ async function loadCloudData() {
     if (settingsSnapshot.exists()) {
       const remoteSettings = settingsSnapshot.data();
       const localAvatar = state.settings.avatarImage;
-      state.settings = { ...state.settings, ...remoteSettings, teacherId: teacherUid(), avatarImage: localAvatar?.startsWith("data:") ? localAvatar : (remoteSettings.avatarImage || localAvatar || "") };
-    } else await cloudWrite("metadata", "settings", { ...state.settings, avatarImage: "" });
+      const remoteAvatar = remoteSettings.avatarImage || "";
+      const savedAvatar = localAvatar?.startsWith("data:image/") ? localAvatar : (remoteAvatar.startsWith("data:image/") ? remoteAvatar : "");
+      state.settings = { ...state.settings, ...remoteSettings, teacherId: teacherUid(), avatarImage: savedAvatar };
+    } else await cloudWrite("metadata", "settings", state.settings);
     saveState(); updateChrome();
     if (currentPage === "dashboard") renderDashboard();
     else if (currentPage === "settings") renderSettings();
@@ -256,6 +269,9 @@ function startFirebaseAuth() {
   if (!firebaseApi || !firebaseAuth) { setCloudStatus("error", "Firebase chưa tải được"); return; }
   firebaseApi.onAuthStateChanged(firebaseAuth, function (user) {
     signedInUser = user;
+    if (!user) { location.replace("/login.html?next=admin"); return; }
+    if (!isTeacher(user)) { location.replace("/student.html"); return; }
+    document.body.classList.remove("auth-pending");
     if (user) {
       if (!teacherUid()) {
         state.settings.teacherId = user.uid;
@@ -263,7 +279,7 @@ function startFirebaseAuth() {
         updateChrome();
         if (currentPage === "settings") renderSettings();
       }
-      if (teacherUid() === user.uid) void loadCloudData();
+      if (canSyncCloud()) void loadCloudData();
       else setCloudStatus("warning", "Teacher ID không trùng tài khoản Google");
     } else setCloudStatus("local", "Chỉ lưu trên thiết bị");
   });
@@ -273,7 +289,7 @@ async function toggleGoogleAuth() {
   if (!firebaseApi) { notify("Không tải được Firebase SDK. Hãy kiểm tra kết nối mạng.", "error"); return; }
   try {
     if (signedInUser) await firebaseApi.signOut(firebaseAuth);
-    else await firebaseApi.signInWithPopup(firebaseAuth, new firebaseApi.GoogleAuthProvider());
+    else location.assign("/login.html");
   } catch (error) {
     console.error("Firebase authentication failed", error);
     notify(error.code === "auth/unauthorized-domain" ? "Hãy thêm localhost hoặc domain hiện tại vào Firebase Authorized domains." : error.message, "error");
@@ -411,18 +427,48 @@ function imagePicker(name, value, fallback, label, hint) {
 
 function closeModal() { modalBackdrop.hidden = true; document.body.classList.remove("modal-open"); editing = null; }
 
+function compressImageData(dataUrl) {
+  return new Promise(function (resolve, reject) {
+    const image = new Image();
+    image.onload = function () {
+      let width = image.naturalWidth;
+      let height = image.naturalHeight;
+      const maxSide = 1400;
+      if (Math.max(width, height) > maxSide) {
+        const scale = maxSide / Math.max(width, height);
+        width *= scale; height *= scale;
+      }
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d");
+      if (!context) return reject(new Error("Trình duyệt không hỗ trợ nén ảnh."));
+      for (let pass = 0; pass < 8; pass++) {
+        canvas.width = Math.max(1, Math.round(width));
+        canvas.height = Math.max(1, Math.round(height));
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        for (const quality of [0.82, 0.72, 0.62, 0.52, 0.42]) {
+          const compressed = canvas.toDataURL("image/webp", quality);
+          if (compressed.length <= 420 * 1024) return resolve(compressed);
+        }
+        width *= 0.75; height *= 0.75;
+      }
+      reject(new Error("Không thể nén ảnh đủ nhỏ để lưu an toàn trong Firestore."));
+    };
+    image.onerror = function () { reject(new Error("Tệp ảnh không đọc được.")); };
+    image.src = dataUrl;
+  });
+}
+
 function readImage(file) {
   return new Promise(function (resolve, reject) {
     if (!file) return resolve("");
     if (!file.type.startsWith("image/")) return reject(new Error("Vui lòng chọn tệp hình ảnh."));
-    if (file.size > 1024 * 1024) return reject(new Error("Ảnh vượt quá 1 MB. Hãy chọn ảnh nhẹ hơn."));
+    if (file.size > 10 * 1024 * 1024) return reject(new Error("Ảnh gốc vượt quá 10 MB. Hãy chọn ảnh nhỏ hơn."));
     const reader = new FileReader();
-    reader.onload = function () { resolve(String(reader.result)); };
+    reader.onload = function () { compressImageData(String(reader.result)).then(resolve, reject); };
     reader.onerror = function () { reject(new Error("Không thể đọc ảnh này.")); };
     reader.readAsDataURL(file);
   });
 }
-
 function bindImagePickers(root) {
   root.querySelectorAll("[data-image-picker]").forEach(function (picker) {
     const input = picker.querySelector("input[type=file]");
@@ -474,7 +520,7 @@ async function saveEditor(event) {
     const previous = findItem(editing.key, editing.id);
     const key = editing.key;
     const recordId = editing.id || makeId();
-    const storedImage = await uploadImageToCloud(image, key, recordId);
+    const storedImage = await prepareImageForFirestore(image);
     const linkedLesson = state.items.lessons.find(function (lesson) { return lesson.id === values.lessonId; });
     const record = { id: recordId, title: values.title.trim(), category: values.category?.trim() || values.genre || "", summary: values.summary?.trim() || "", body: values.body?.trim() || values.mainBody?.trim() || "", status: values.status, image: storedImage, updatedAt: Date.now() };
     if (key === "lessons") {
@@ -535,11 +581,11 @@ async function saveSettings(form) {
   state.settings.tagline = values.tagline.trim();
   state.settings.teacherId = values.teacherId.trim();
   const selectedAvatar = avatarPicker?.dataset.imageValue;
-  state.settings.avatarImage = selectedAvatar ? await uploadImageToCloud(selectedAvatar, "profile", "avatar") : state.settings.avatarImage;
+  state.settings.avatarImage = selectedAvatar ? await prepareImageForFirestore(selectedAvatar) : state.settings.avatarImage;
   state.settings.semesters = values.semesters.split(/[,\n]/).map(function (term) { return term.trim(); }).filter(Boolean);
   if (!state.settings.semesters.length) state.settings.semesters = ["Học kỳ 1", "Học kỳ 2"];
   if (saveState()) {
-    await cloudWrite("metadata", "settings", { ...state.settings, avatarImage: "" });
+    await cloudWrite("metadata", "settings", state.settings);
     if (signedInUser && !canSyncCloud()) setCloudStatus("warning", "Teacher ID không trùng tài khoản Google");
     updateChrome(); renderSettings(); notify("Đã lưu cài đặt không gian.", "success");
   }
@@ -573,10 +619,10 @@ function questionMarkup(question, index) {
 function buildEditorFields(key, item) {
   const commonStart = '<div class="form-field"><label for="itemTitle">Tên ' + pageInfo[key].singular + ' *</label><input id="itemTitle" name="title" required maxlength="140" value="' + escapeHtml(item?.title || "") + '" placeholder="Nhập tiêu đề rõ ràng"></div>';
   const status = '<div class="form-field"><label for="itemStatus">Trạng thái xuất bản</label><select id="itemStatus" name="status"><option value="draft" ' + (!item || item.status === "draft" ? "selected" : "") + '>Bản nháp</option><option value="published" ' + (item?.status === "published" ? "selected" : "") + '>Xuất bản</option><option value="archived" ' + (item?.status === "archived" ? "selected" : "") + '>Lưu trữ</option></select></div>';
-  const image = '<div class="image-field"><div class="form-field"><label>Ảnh bìa / ảnh minh họa</label>' + imagePicker("image", item?.image || "", "", "Thêm ảnh cho nội dung", "Chọn hoặc kéo ảnh vào đây · tối đa 1 MB") + '</div><div class="image-help"><span>✦</span><strong>Ô ảnh của bạn</strong><p>Ảnh minh họa giúp nội dung dễ nhận biết và sinh động hơn.</p><small>PNG, JPG, WEBP hoặc GIF</small></div></div>';
+  const image = '<div class="image-field"><div class="form-field"><label>Ảnh bìa / ảnh minh họa</label>' + imagePicker("image", item?.image || "", "", "Thêm ảnh cho nội dung", "Ảnh gốc tối đa 10 MB · tự nén khi lưu") + '</div><div class="image-help"><span>✦</span><strong>Ô ảnh của bạn</strong><p>Ảnh được nén trước khi lưu cùng bài học trên Firestore.</p><small>PNG, JPG, WEBP hoặc GIF</small></div></div>';
   let fields = commonStart;
   if (key === "lessons") {
-    fields += '<div class="field-grid"><div class="form-field"><label>Học kỳ</label><select name="semester">' + enumOptions(state.settings.semesters || defaults.settings.semesters, item?.semester || (state.settings.semesters || [])[0]) + '</select></div><div class="form-field"><label>Thứ tự bài học</label><input name="order" type="number" min="1" step="1" value="' + escapeHtml(item?.order || (state.items.lessons.length + 1)) + '"><span class="field-hint">Số nhỏ hơn sẽ hiển thị trước.</span></div></div>' + status + '<div class="form-field"><label>Mô tả bài học</label><textarea name="summary" maxlength="240" placeholder="Mục tiêu và nội dung chính của bài học...">' + escapeHtml(item?.summary || "") + '</textarea></div><div class="form-field"><label>Nội dung chi tiết</label><textarea class="body-editor" name="body" placeholder="Soạn nội dung bài học...">' + escapeHtml(item?.body || "") + '</textarea></div>' + image;
+    fields += '<div class="field-grid"><div class="form-field"><label>Học kỳ</label><select name="semester">' + enumOptions(state.settings.semesters || defaults.settings.semesters, item?.semester || (state.settings.semesters || [])[0]) + '</select></div><div class="form-field"><label>Thứ tự bài học</label><input name="order" type="number" min="1" step="1" value="' + escapeHtml(item?.order || (state.items.lessons.length + 1)) + '"><span class="field-hint">Số nhỏ hơn sẽ hiển thị trước.</span></div></div>' + status + '<div class="form-field"><label>Mô tả bài học</label><textarea name="summary" maxlength="240" placeholder="Mục tiêu và nội dung chính của bài học...">' + escapeHtml(item?.summary || "") + '</textarea></div><div class="form-field"><label>Nội dung chi tiết</label><textarea class="body-editor" name="body" maxlength="350000" placeholder="Soạn nội dung bài học...">' + escapeHtml(item?.body || "") + '</textarea><span class="field-hint">Giới hạn 350.000 ký tự để nội dung và ảnh có thể lưu trong Firestore.</span></div>' + image;
   } else if (key === "essays") {
     const genres = ["Phân tích thơ", "Phân tích tác phẩm văn học", "Nghị luận xã hội", "Kể lại trải nghiệm", "Phân tích nhân vật", "Cảm nhận văn học"];
     fields += '<div class="field-grid"><div class="form-field"><label>Thể loại bài văn</label><select name="genre">' + enumOptions(genres, item?.genre || genres[0]) + '</select></div><div class="form-field"><label>Độ khó</label><select name="difficulty">' + enumOptions(["Cơ bản", "Trung bình", "Nâng cao"], item?.difficulty || "Trung bình") + '</select></div></div><div class="field-grid"><div class="form-field"><label>Liên kết bài học</label><select name="lessonId">' + lessonOptions(item?.lessonId) + '</select></div>' + status + '</div><div class="form-field"><label>Mô tả ngắn</label><textarea name="summary" maxlength="240" placeholder="Giới thiệu đề bài và hướng triển khai...">' + escapeHtml(item?.summary || "") + '</textarea></div><div class="form-field"><label>Mở bài</label><textarea name="introduction" placeholder="Viết phần mở bài...">' + escapeHtml(item?.introduction || "") + '</textarea></div><div class="form-field"><label>Thân bài</label><textarea class="body-editor" name="mainBody" placeholder="Viết các luận điểm và phân tích chính...">' + escapeHtml(item?.mainBody || item?.body || "") + '</textarea></div><div class="form-field"><label>Kết bài</label><textarea name="conclusion" placeholder="Viết phần kết bài...">' + escapeHtml(item?.conclusion || "") + '</textarea></div><div class="field-grid"><div class="form-field"><label>Dàn ý chi tiết</label><textarea name="outline" placeholder="I. Mở bài&#10;II. Thân bài&#10;III. Kết bài">' + escapeHtml(item?.outline || "") + '</textarea></div><div class="form-field"><label>Phân tích từng đoạn</label><textarea name="analysis" placeholder="Ghi chú phân tích và nghệ thuật...">' + escapeHtml(item?.analysis || "") + '</textarea></div></div>' + image;
@@ -667,9 +713,9 @@ function renderSettings() {
     '<form id="settingsForm" class="settings-layout"><div><section class="settings-card"><h3>Thông tin website</h3><p>Tùy chỉnh tên câu lạc bộ và lời chào hiển thị trên Dashboard.</p><div class="settings-form"><div class="field-grid"><div class="form-field"><label for="clubName">Tên website</label><input id="clubName" name="clubName" required maxlength="70" value="' + escapeHtml(settings.clubName) + '"></div><div class="form-field"><label for="adminName">Tên quản trị viên</label><input id="adminName" name="adminName" required maxlength="60" value="' + escapeHtml(settings.adminName) + '"></div></div><div class="form-field"><label for="tagline">Lời chào của Monika</label><textarea id="tagline" name="tagline" maxlength="220">' + escapeHtml(settings.tagline) + '</textarea></div></div></section>' +
     '<section class="settings-card"><h3>ID giáo viên</h3><p>Nhập Firebase Auth UID của cô giáo. ID này dùng làm không gian lưu nội dung và phải trùng với tài khoản Google đã kết nối.</p><div class="form-field"><label for="teacherId">Teacher ID / Firebase Auth UID</label><div class="teacher-id-row"><input id="teacherId" name="teacherId" required maxlength="128" value="' + escapeHtml(settings.teacherId || "") + '" placeholder="Ví dụ: AbC123..."><button class="button button-secondary" type="button" data-use-auth-uid>Dùng UID đang đăng nhập</button></div><span class="field-hint">ID không tự xác thực tài khoản. Firestore chỉ cho phép đồng bộ khi UID đã đăng nhập trùng ID này.</span></div></section>' +
     '<section class="settings-card"><h3>Học kỳ</h3><p>Nhập các học kỳ, ngăn cách bằng dấu phẩy. Danh sách được dùng trong bài học và bài tập.</p><div class="form-field"><label for="semesters">Danh sách học kỳ</label><input id="semesters" name="semesters" value="' + escapeHtml(terms) + '" placeholder="Học kỳ 1, Học kỳ 2"></div></section>' +
-    '<section class="settings-card"><h3>Ảnh đại diện</h3><p>Đây là hình ảnh duy nhất có thể thay đổi trong giao diện quản trị.</p><div class="field-grid"><div class="form-field"><label>Ảnh đại diện Admin</label>' + imagePicker("avatarImage", settings.avatarImage, "assets/monikaAVT.jpg", "Thay đổi ảnh đại diện", "PNG, JPG hoặc WEBP · tối đa 1 MB") + '</div></div></section>' +
+    '<section class="settings-card"><h3>Ảnh đại diện</h3><p>Đây là hình ảnh duy nhất có thể thay đổi trong giao diện quản trị.</p><div class="field-grid"><div class="form-field"><label>Ảnh đại diện Admin</label>' + imagePicker("avatarImage", settings.avatarImage, "assets/monikaAVT.jpg", "Thay đổi ảnh đại diện", "Ảnh được nén và lưu trong Firestore · ảnh gốc tối đa 10 MB") + '</div></div></section>' +
     '<section class="settings-card"><h3>Sao lưu dữ liệu</h3><p>Tải bản sao lưu JSON về máy trước khi chuyển thiết bị.</p><button class="button button-secondary" type="button" data-export>↓ Xuất bản sao lưu JSON</button> <button class="button button-danger" type="button" data-reset>Xóa dữ liệu cục bộ</button></section></div>' +
-    '<aside><div class="settings-preview"><img src="assets/welcomeart.png" alt="Ảnh minh họa Monika"><div class="settings-preview-copy"><small>MONIKA LITERATURE CLUB</small><strong>' + escapeHtml(settings.clubName) + '</strong><p>' + escapeHtml(settings.tagline) + '</p></div></div><section class="settings-card"><h3>Đồng bộ Firebase</h3><p id="settingsCloudHint">Đăng nhập bằng Google, rồi nhập UID tương ứng để đồng bộ an toàn lên Firestore.</p></section></aside></form>';
+    '<aside><div class="settings-preview"><img src="assets/welcomeart.png" alt="Ảnh minh họa Monika"><div class="settings-preview-copy"><small>MONIKA LITERATURE CLUB</small><strong>' + escapeHtml(settings.clubName) + '</strong><p>' + escapeHtml(settings.tagline) + '</p></div></div><section class="settings-card"><h3>Đồng bộ Firebase</h3><p id="settingsCloudHint">Đăng nhập Google, dùng đúng Teacher ID là UID của tài khoản. Nội dung và ảnh nén được lưu trực tiếp trên Firestore, không cần Firebase Storage.</p></section></aside></form>';
   bindImagePickers(viewRoot);
 }
 

@@ -1,0 +1,44 @@
+{
+  "firestore": {
+    "rules": "adminpanel/firestore.rules"
+  },
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      ".firebaserc",
+      "firebase-debug.log",
+      "skills-lock.json",
+      "**/*.rules",
+      ".agents/**",
+      ".claude/**",
+      ".firebase/**",
+      ".git/**",
+      ".github/**",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/",
+        "destination": "/Y/index.html"
+      },
+      {
+        "source": "/login.html",
+        "destination": "/Y/login.html"
+      },
+      {
+        "source": "/register.html",
+        "destination": "/Y/register.html"
+      },
+      {
+        "source": "/student.html",
+        "destination": "/Y/student.html"
+      },
+      {
+        "source": "**",
+        "destination": "/Y/index.html"
+      }
+    ]
+  }
+}
