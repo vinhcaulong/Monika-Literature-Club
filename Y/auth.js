@@ -1,15 +1,14 @@
-import { auth, isTeacher } from "./firebase.js";
-import { db } from "./firebase.js";
+import { auth, db, isTeacher } from "./firebase.js";
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
+  onAuthStateChanged,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
-  updateProfile,
-  onAuthStateChanged
+  updateProfile
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { doc, getDoc, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
@@ -17,16 +16,18 @@ const mode = document.body.dataset.authMode;
 const form = document.getElementById("authForm");
 const message = document.getElementById("authMessage");
 const submit = document.getElementById("submitButton");
-document.querySelectorAll("[data-year]").forEach((node) => node.textContent = new Date().getFullYear());
+document.querySelectorAll("[data-year]").forEach((node) => { node.textContent = new Date().getFullYear(); });
 
 function showMessage(text, type = "") {
   message.textContent = text;
-  message.className = "auth-message" + (type ? " " + type : "");
+  message.className = `auth-message${type ? ` ${type}` : ""}`;
 }
+
 async function ensureStudentProfile(user) {
   const profileRef = doc(db, "users", user.uid);
-  const profileSnapshot = await getDoc(profileRef);
-  if (profileSnapshot.exists()) return profileSnapshot.data();
+  const snapshot = await getDoc(profileRef);
+  if (snapshot.exists()) return snapshot.data();
+
   const profile = {
     uid: user.uid,
     email: user.email || "",
@@ -40,65 +41,101 @@ async function ensureStudentProfile(user) {
   await setDoc(profileRef, profile);
   return profile;
 }
-async function routeUser(user) {
-  if (!user) return;
+
+let pendingRoute = null;
+function routeUser(user) {
+  if (!pendingRoute) pendingRoute = routeUserOnce(user).finally(() => { pendingRoute = null; });
+  return pendingRoute;
+}
+
+async function routeUserOnce(user) {
+  if (!user) return false;
   if (!user.emailVerified) {
-    showMessage("Hãy xác minh email qua hộp thư trước khi vào lớp học.", "error");
-    return;
+    showMessage("Email chưa được xác minh. Hãy mở thư xác minh trong hộp thư của bạn.", "error");
+    return false;
   }
-  if (isTeacher(user)) { location.replace("/adminpanel/admin.html"); return; }
+  if (isTeacher(user)) {
+    location.replace("/adminpanel/admin.html");
+    return true;
+  }
+
   try {
     const profile = await ensureStudentProfile(user);
     if (profile.role !== "student" || profile.locked === true) {
       await signOut(auth);
       showMessage("Tài khoản này hiện chưa được phép vào khu vực học sinh.", "error");
-      return;
+      return false;
     }
     location.replace("/dashboard");
+    return true;
   } catch (error) {
     console.error("Could not load student profile", error);
-    showMessage("Chưa tạo được hồ sơ học sinh trong Firestore. Hãy thử lại sau khi cấu hình Firestore Rules.", "error");
+    showMessage("Chưa tạo được hồ sơ học sinh. Hãy kiểm tra Firestore Rules rồi đăng nhập lại.", "error");
+    return false;
   }
 }
-onAuthStateChanged(auth, routeUser);
+
+onAuthStateChanged(auth, (user) => {
+  if (user) void routeUser(user);
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (!form.reportValidity()) return;
   submit.disabled = true;
-  showMessage(mode === "register" ? "Đang tạo tài khoản…" : "Đang xác thực…");
+  showMessage(mode === "register" ? "Đang tạo tài khoản…" : "Đang đăng nhập…");
   const email = form.elements.email.value.trim();
   const password = form.elements.password.value;
+  let newlyCreatedUser = null;
+
   try {
     if (mode === "register") {
+      const displayName = form.elements.displayName.value.trim();
+      if (displayName.length < 2) throw new Error("Tên hiển thị cần có ít nhất 2 ký tự.");
       if (password.length < 8) throw new Error("Mật khẩu cần có ít nhất 8 ký tự.");
       if (password !== form.elements.confirmPassword.value) throw new Error("Hai mật khẩu chưa khớp.");
+
       const credential = await createUserWithEmailAndPassword(auth, email, password);
-      await updateProfile(credential.user, { displayName: form.elements.displayName.value.trim() });
-      await ensureStudentProfile(credential.user);
+      newlyCreatedUser = credential.user;
+      await updateProfile(credential.user, { displayName });
       await sendEmailVerification(credential.user);
       await signOut(auth);
-      showMessage("Đã tạo tài khoản học sinh. Hãy mở email xác minh, sau đó đăng nhập để vào thư viện.", "success");
+      showMessage("Đăng ký thành công! Hãy mở email để xác minh tài khoản, rồi quay lại đăng nhập.", "success");
       form.reset();
-    } else {
-      const credential = await signInWithEmailAndPassword(auth, email, password);
-      if (!credential.user.emailVerified) {
-        await sendEmailVerification(credential.user);
-        await signOut(auth);
-        showMessage("Email chưa được xác minh. Firebase đã gửi lại thư xác minh; hãy kiểm tra hộp thư và thử đăng nhập lại.", "error");
-        return;
-      }
-      routeUser(credential.user);
+      return;
     }
+
+    const credential = await signInWithEmailAndPassword(auth, email, password);
+    if (!credential.user.emailVerified) {
+      try {
+        await sendEmailVerification(credential.user);
+        showMessage("Email chưa xác minh. Firebase đã gửi lại thư xác minh; kiểm tra hộp thư rồi đăng nhập lại.", "error");
+      } finally {
+        await signOut(auth);
+      }
+      return;
+    }
+    await routeUser(credential.user);
   } catch (error) {
     console.error("Authentication error", error);
+    if (newlyCreatedUser && auth.currentUser) {
+      try { await signOut(auth); } catch (signOutError) { console.error("Could not sign out after registration error", signOutError); }
+    }
+    if (newlyCreatedUser) {
+      showMessage("Tài khoản đã được tạo nhưng email xác minh chưa gửi được. Hãy thử đăng nhập để gửi lại thư xác minh.", "error");
+      return;
+    }
     const messages = {
       "auth/invalid-credential": "Email hoặc mật khẩu chưa chính xác.",
-      "auth/email-already-in-use": "Email này đã có tài khoản. Hãy đăng nhập.",
+      "auth/user-not-found": "Không tìm thấy tài khoản. Hãy kiểm tra email hoặc đăng ký mới.",
+      "auth/email-already-in-use": "Email này đã có tài khoản. Hãy đăng nhập thay vì đăng ký lại.",
       "auth/weak-password": "Mật khẩu chưa đủ mạnh; hãy dùng ít nhất 8 ký tự.",
       "auth/invalid-email": "Địa chỉ email không hợp lệ.",
-      "auth/too-many-requests": "Bạn đã thử quá nhiều lần. Hãy đợi một chút rồi thử lại.",
+      "auth/too-many-requests": "Bạn đã thử nhiều lần. Hãy đợi một chút rồi thử lại.",
       "auth/network-request-failed": "Không kết nối được mạng. Hãy kiểm tra Internet rồi thử lại.",
-      "auth/operation-not-allowed": "Email/Password chưa được bật trong Firebase Authentication."
+      "auth/operation-not-allowed": "Firebase chưa bật đăng nhập bằng Email/Mật khẩu.",
+      "auth/unauthorized-domain": "Domain website chưa được thêm vào Firebase Authentication → Authorized domains.",
+      "auth/popup-closed-by-user": "Cửa sổ đăng nhập Google đã đóng trước khi hoàn tất."
     };
     showMessage(messages[error.code] || error.message || "Có lỗi xảy ra. Vui lòng thử lại.", "error");
   } finally {
@@ -112,27 +149,44 @@ document.getElementById("googleLogin")?.addEventListener("click", async (event) 
   showMessage("Đang kết nối tài khoản Google…");
   try {
     const credential = await signInWithPopup(auth, new GoogleAuthProvider());
-    routeUser(credential.user);
+    await routeUser(credential.user);
   } catch (error) {
     console.error("Google sign-in error", error);
-    const text = error.code === "auth/unauthorized-domain"
+    const friendly = error.code === "auth/unauthorized-domain"
       ? "Hãy thêm domain website vào Firebase Authentication → Authorized domains."
-      : error.code === "auth/popup-closed-by-user" ? "Cửa sổ đăng nhập đã đóng trước khi hoàn tất."
-      : error.message || "Chưa đăng nhập được bằng Google.";
-    showMessage(text, "error");
-  } finally { button.disabled = false; }
+      : error.code === "auth/popup-closed-by-user"
+        ? "Cửa sổ đăng nhập đã đóng trước khi hoàn tất."
+        : error.message || "Chưa đăng nhập được bằng Google.";
+    showMessage(friendly, "error");
+  } finally {
+    button.disabled = false;
+  }
 });
 
-document.getElementById("showPassword")?.addEventListener("change", (event) => {
-  form.elements.password.type = event.target.checked ? "text" : "password";
+document.querySelectorAll("[data-show-password]").forEach((toggle) => {
+  toggle.addEventListener("change", () => {
+    const fields = toggle.dataset.showPassword.split(",");
+    fields.forEach((name) => { if (form.elements[name]) form.elements[name].type = toggle.checked ? "text" : "password"; });
+  });
 });
+
 document.getElementById("resetPassword")?.addEventListener("click", async () => {
   const email = form.elements.email.value.trim();
-  if (!email) { showMessage("Nhập email trước để nhận liên kết đặt lại mật khẩu.", "error"); form.elements.email.focus(); return; }
+  if (!email) {
+    showMessage("Nhập email trước để nhận liên kết đặt lại mật khẩu.", "error");
+    form.elements.email.focus();
+    return;
+  }
   try {
     await sendPasswordResetEmail(auth, email);
-    showMessage("Đã gửi hướng dẫn đặt lại mật khẩu tới email của bạn.", "success");
+    showMessage("Nếu email này đã đăng ký, hướng dẫn đặt lại mật khẩu sẽ được gửi tới hộp thư.", "success");
   } catch (error) {
-    showMessage(error.code === "auth/user-not-found" ? "Không tìm thấy tài khoản với email này." : "Chưa gửi được email đặt lại mật khẩu. Hãy thử lại.", "error");
+    console.error("Password reset error", error);
+    const text = error.code === "auth/invalid-email"
+      ? "Địa chỉ email không hợp lệ."
+      : error.code === "auth/unauthorized-domain"
+        ? "Domain website chưa được thêm vào Firebase Authentication → Authorized domains."
+        : "Chưa gửi được email đặt lại mật khẩu. Hãy thử lại sau.";
+    showMessage(text, "error");
   }
 });
