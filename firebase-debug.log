@@ -1,0 +1,20 @@
+[debug] [2026-12-15T17:13:40.287Z] ----------------------------------------------------------------------
+[debug] [2026-12-15T17:13:40.289Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\ADMIN\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js init hosting
+[debug] [2026-12-15T17:13:40.290Z] CLI Version:   15.40.0
+[debug] [2026-12-15T17:13:40.290Z] Platform:      win32
+[debug] [2026-12-15T17:13:40.290Z] Node Version:  v24.22.1
+[debug] [2026-12-15T17:13:40.290Z] Detected Agent: unknown
+[debug] [2026-12-15T17:13:40.290Z] Time:          Wed Dec 16 2026 00:13:40 GMT+0700 (Indochina Time)
+[debug] [2026-12-15T17:13:40.290Z] ----------------------------------------------------------------------
+[debug] 
+[info] 
+     ######## #### ########  ######## ########     ###     ######  ########
+     ##        ##  ##     ## ##       ##     ##  ##   ##  ##       ##
+     ######    ##  ########  ######   ########  #########  ######  ######
+     ##        ##  ##    ##  ##       ##     ## ##     ##       ## ##
+     ##       #### ##     ## ######## ########  ##     ##  ######  ########
+
+You're about to initialize a Firebase project in this directory:
+
+  C:\Users\ADMIN\OneDrive\Desktop\Monika
+

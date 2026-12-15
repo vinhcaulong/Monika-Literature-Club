@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f8f6fb" />
+    <meta name="description" content="Bảng điều khiển quản trị Monika Literature Club" />
+    <title>Monika Studio · Quản trị</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="admin.css" />
+    <script type="module" src="admin.js"></script>
+  </head>
+  <body>
+    <div class="app-shell">
+      <div class="sidebar-scrim" id="sidebarScrim"></div>
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#dashboard" aria-label="Monika Studio, trang tổng quan">
+          <span class="brand-mark"><span>m</span><i>✦</i></span>
+          <span class="brand-copy"><strong>monika<span>.</span></strong><small>LITERATURE STUDIO</small></span>
+        </a>
+        <div class="workspace-card">
+          <div class="workspace-avatar">M</div>
+          <div><strong>Monika's Club</strong><small>Không gian quản trị</small></div>
+          <span class="workspace-dots">•••</span>
+        </div>
+        <nav class="side-nav" aria-label="Điều hướng quản trị">
+          <p class="nav-caption">KHÔNG GIAN LÀM VIỆC</p>
+          <button class="nav-link active" data-page="dashboard"><span class="nav-icon">⌂</span><span>Tổng quan</span></button>
+          <p class="nav-caption nav-caption-spaced">THƯ VIỆN NỘI DUNG</p>
+          <button class="nav-link" data-page="lessons"><span class="nav-icon">▤</span><span>Bài học</span><span class="nav-count" data-count="lessons">0</span></button>
+          <button class="nav-link" data-page="essays"><span class="nav-icon">✎</span><span>Văn mẫu</span><span class="nav-count" data-count="essays">0</span></button>
+          <button class="nav-link" data-page="exercises"><span class="nav-icon">▦</span><span>Bài tập</span><span class="nav-count" data-count="exercises">0</span></button>
+          <button class="nav-link" data-page="knowledge"><span class="nav-icon">✧</span><span>Kiến thức Monika AI</span></button>
+          <p class="nav-caption nav-caption-spaced">HỆ THỐNG</p>
+          <button class="nav-link" data-page="users"><span class="nav-icon">♙</span><span>Người dùng</span></button>
+          <button class="nav-link" data-page="settings"><span class="nav-icon">⚙</span><span>Cài đặt</span></button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="sidebar-tip"><span class="tip-sparkle">✦</span><strong>Một chút cảm hứng</strong><p>“Mỗi trang sách mở ra một thế giới mới.”</p></div>
+          <button class="profile-mini" id="profileButton">
+            <img src="assets/monikaAVT.jpg" alt="Ảnh đại diện quản trị viên" class="profile-avatar" />
+            <span><strong id="sidebarAdminName">Monika Admin</strong><small>Quản trị viên</small></span>
+            <span class="profile-menu">⌄</span>
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button class="icon-button menu-button" id="menuButton" aria-label="Mở menu" aria-expanded="false">☰</button>
+            <div class="breadcrumbs"><span>Monika Studio</span><b>/</b><strong id="breadcrumbCurrent">Tổng quan</strong></div>
+          </div>
+          <div class="topbar-right">
+            <label class="global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="Tìm nội dung..." aria-label="Tìm nội dung" /><kbd>Ctrl K</kbd></label>
+            <label class="language-control" aria-label="Language"><span>文</span><select id="languageSelect"><option value="vi">VI</option><option value="en">EN</option><option value="ja">日本語</option></select></label>
+            <div class="cloud-control"><span class="cloud-state" id="cloudState"><i></i><span id="cloudStatus">Chỉ lưu trên thiết bị</span></span><button class="button button-secondary cloud-button" id="cloudAuthButton" type="button">Kết nối Firebase</button></div>
+            <button class="icon-button notification-button" id="notificationButton" aria-label="Thông báo">♧<i></i></button>
+            <span class="topbar-divider"></span>
+            <button class="topbar-user" id="topUserButton"><img src="assets/monikaAVT.jpg" alt="" /><span><strong id="topAdminName">Monika Admin</strong><small>Quản trị viên</small></span><b>⌄</b></button>
+          </div>
+        </header>
+        <div class="page-content" id="viewRoot" tabindex="-1"></div>
+        <footer class="app-footer"><span>© <span id="currentYear"></span> Monika Literature Club</span><span>Được tạo bằng <b>✦</b> và tình yêu với văn học</span></footer>
+      </main>
+    </div>
+    <div class="modal-backdrop" id="modalBackdrop" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <header class="modal-header"><div><p class="eyebrow" id="modalEyebrow">MONIKA STUDIO</p><h2 id="modalTitle">Thêm nội dung</h2></div><button class="icon-button modal-close" id="modalClose" aria-label="Đóng">×</button></header>
+        <form id="editorForm"><div class="modal-body" id="modalBody"></div><footer class="modal-footer"><button class="button button-quiet" type="button" id="editorPreview" hidden>◉ Xem trước</button><span class="modal-footer-spacer"></span><button class="button button-quiet" type="button" id="modalCancel">Hủy</button><button class="button button-primary" type="submit"><span>✦</span> Lưu nội dung</button></footer></form>
+      </section>
+    </div>
+    <div class="modal-backdrop preview-backdrop" id="previewBackdrop" hidden>
+      <article class="preview-modal" role="dialog" aria-modal="true" aria-labelledby="previewTitle">
+        <header class="modal-header"><div><p class="eyebrow">XEM TRƯỚC · BẢN XEM CỦA HỌC SINH</p><h2 id="previewTitle">Xem trước nội dung</h2></div><button class="icon-button" id="previewClose" aria-label="Đóng">×</button></header>
+        <div class="preview-content" id="previewContent"></div>
+        <footer class="modal-footer"><button class="button button-quiet" id="previewDone">Đóng bản xem trước</button></footer>
+      </article>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
