@@ -188,22 +188,18 @@ async function cloudWrite(collectionName, id, data) {
       return;
     }
     await firebaseApi.setDoc(firebaseApi.doc(firestore, "teachers", teacherUid(), collectionName, String(id)), payload, { merge: true });
-    if (collectionName === "lessons") {
-      const publicRef = firebaseApi.doc(firestore, "publishedLessons", String(id));
+    const publicCollection = { lessons: "publishedLessons", essays: "publishedEssays", exercises: "publishedExercises", knowledge: "publishedKnowledge" }[collectionName];
+    if (publicCollection) {
+      const publicRef = firebaseApi.doc(firestore, publicCollection, String(id));
       if (data.status === "published") {
-        const publicPayload = {
-          id: String(id),
-          title: data.title || "",
-          category: data.category || "",
-          summary: data.summary || "",
-          body: data.body || "",
-          status: "published",
+        const publicPayload = collectionName === "lessons" ? {
+          id: String(id), title: data.title || "", category: data.category || "", summary: data.summary || "",
+          body: data.body || "", status: "published",
           image: typeof data.image === "string" && data.image.startsWith("data:image/") ? data.image : "",
-          semester: data.semester || "",
-          order: Math.max(1, Math.floor(Number(data.order) || 1)),
-          updatedAt: Number(data.updatedAt) || Date.now(),
-          syncedAt: firebaseApi.serverTimestamp()
-        };
+          semester: data.semester || "", order: Math.max(1, Math.floor(Number(data.order) || 1)),
+          updatedAt: Number(data.updatedAt) || Date.now(), syncedAt: firebaseApi.serverTimestamp()
+        } : { ...payload, id: String(id) };
+        delete publicPayload.teacherId;
         await firebaseApi.setDoc(publicRef, publicPayload, { merge: true });
       } else await firebaseApi.deleteDoc(publicRef);
     }
@@ -219,7 +215,8 @@ async function cloudDelete(collectionName, id) {
   if (!canSyncCloud()) return;
   try {
     await firebaseApi.deleteDoc(firebaseApi.doc(firestore, "teachers", teacherUid(), collectionName, String(id)));
-    if (collectionName === "lessons") await firebaseApi.deleteDoc(firebaseApi.doc(firestore, "publishedLessons", String(id)));
+    const publicCollection = { lessons: "publishedLessons", essays: "publishedEssays", exercises: "publishedExercises", knowledge: "publishedKnowledge" }[collectionName];
+    if (publicCollection) await firebaseApi.deleteDoc(firebaseApi.doc(firestore, publicCollection, String(id)));
   }
   catch (error) { console.error("Firestore delete failed", error); notify(cloudErrorText(error), "error"); }
 }
@@ -250,11 +247,14 @@ async function loadCloudData() {
       const localOnly = state.items[key].filter(function (item) { return !remoteIds.has(item.id); });
       state.items[key] = remoteItems.concat(localOnly);
       localOnly.forEach(function (item) { void cloudWrite(key, item.id, item); });
-      if (key === "lessons") remoteItems.forEach(function (item) { void cloudWrite(key, item.id, item); });
+      remoteItems.forEach(function (item) { void cloudWrite(key, item.id, item); });
     });
-    const usersSnapshot = await firebaseApi.getDocs(firebaseApi.collection(firestore, "teachers", teacherUid(), "users"));
-    if (!usersSnapshot.empty) state.users = usersSnapshot.docs.map(function (entry) { return { ...entry.data(), id: entry.id }; });
-    else state.users.forEach(function (user) { void cloudWrite("users", user.id, user); });
+    const usersSnapshot = await firebaseApi.getDocs(firebaseApi.collection(firestore, "users"));
+    state.users = usersSnapshot.docs.map(function (entry) {
+      const profile = entry.data();
+      const admin = String(profile.email || "").toLowerCase() === "nguyencongvinh123213@gmail.com";
+      return { ...profile, id: entry.id, name: profile.displayName || "Học sinh", role: admin ? "Admin" : "Student", active: !profile.locked };
+    });
     const settingsRef = firebaseApi.doc(firestore, "teachers", teacherUid(), "metadata", "settings");
     const settingsSnapshot = await firebaseApi.getDoc(settingsRef);
     if (settingsSnapshot.exists()) {
@@ -396,7 +396,8 @@ function imageTile(src, title, subtitle, empty, target) {
 function formatDate(time) {
   if (!time) return "Vừa tạo";
   const locale = language === "ja" ? "ja-JP" : language === "en" ? "en-US" : "vi-VN";
-  return new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(time));
+  const date = typeof time?.toDate === "function" ? time.toDate() : new Date(time);
+  return Number.isNaN(date.getTime()) ? "Vừa tạo" : new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric" }).format(date);
 }
 
 function renderCollection(key, query, statusFilter) {
@@ -694,10 +695,10 @@ function renderUsers(query) {
   const activeCount = state.users.filter(function (user) { return user.active; }).length;
   const rows = users.map(function (user) {
     const initial = escapeHtml((user.name || "?").slice(0, 1).toLocaleUpperCase("vi"));
-    return '<tr><td><div class="table-title-cell"><span class="user-table-avatar">' + initial + '</span><span class="table-title-copy"><strong>' + escapeHtml(user.name) + '</strong><small>' + escapeHtml(user.email) + '</small></span></div></td><td><span class="role-pill ' + (user.role === "Admin" ? "role-admin" : "role-student") + '">' + escapeHtml(user.role) + '</span></td><td><span class="status-pill ' + (user.active ? "published" : "draft") + '">' + (user.active ? "Đang hoạt động" : "Đã khóa") + '</span></td><td><span class="activity-placeholder">Chưa có dữ liệu tiến độ</span></td><td>' + formatDate(user.updatedAt) + '</td><td><div class="row-actions"><button class="row-action" data-activity-user="' + user.id + '" aria-label="Xem hoạt động">◷</button><button class="row-action" data-edit-user="' + user.id + '" aria-label="Chỉnh sửa">✎</button><button class="row-action" data-toggle-user="' + user.id + '" aria-label="' + (user.active ? "Khóa" : "Mở khóa") + '">' + (user.active ? "⊘" : "✓") + '</button><button class="row-action delete" data-delete-user="' + user.id + '" aria-label="Xóa">⌫</button></div></td></tr>';
+    return '<tr><td><div class="table-title-cell"><span class="user-table-avatar">' + initial + '</span><span class="table-title-copy"><strong>' + escapeHtml(user.name) + '</strong><small>' + escapeHtml(user.email) + '</small></span></div></td><td><span class="role-pill ' + (user.role === "Admin" ? "role-admin" : "role-student") + '">' + escapeHtml(user.role) + '</span></td><td><span class="status-pill ' + (user.active ? "published" : "draft") + '">' + (user.active ? "Đang hoạt động" : "Đã khóa") + '</span></td><td><span class="activity-placeholder">Chưa có dữ liệu tiến độ</span></td><td>' + formatDate(user.createdAt || user.updatedAt) + '</td><td><div class="row-actions">' + (user.role === "Admin" ? '<span class="activity-placeholder">Chủ sở hữu</span>' : '<button class="row-action" data-activity-user="' + user.id + '" aria-label="Xem hoạt động">◷</button><button class="row-action" data-toggle-user="' + user.id + '" aria-label="' + (user.active ? "Khóa" : "Mở khóa") + '">' + (user.active ? "⊘" : "✓") + '</button>') + '</div></td></tr>';
   }).join("");
-  viewRoot.innerHTML = pageHeader("Người dùng", "Quản lý tài khoản, vai trò Admin hoặc Student và trạng thái truy cập.", '<button class="button button-primary" data-create-user><span>＋</span> Thêm người dùng</button>') +
-    '<div class="collection-summary"><span><b>' + state.users.length + '</b> tài khoản</span><span><b>' + activeCount + '</b> đang hoạt động</span><span><b>' + (state.users.length - activeCount) + '</b> đã khóa</span></div><div class="toolbar"><div class="toolbar-left"><label class="search-field"><span>⌕</span><input id="userSearch" type="search" value="' + escapeHtml(query || "") + '" placeholder="Tìm tên hoặc email..." /></label></div></div><div class="content-table-wrap"><table class="content-table"><thead><tr><th>Thành viên</th><th>Vai trò</th><th>Trạng thái</th><th>Hoạt động học tập</th><th>Ngày thêm</th><th>Thao tác</th></tr></thead><tbody>' + (rows || '<tr><td class="table-empty" colspan="6"><div class="empty-state"><span class="empty-state-icon">♙</span><strong>' + (state.users.length ? "Không tìm thấy người dùng" : "Chưa có thành viên") + '</strong><p>' + (state.users.length ? "Thử tìm bằng tên hoặc email khác." : "Thêm thành viên vào danh sách. Vai trò và quyền truy cập có thể được quản lý tại đây.") + '</p>' + (!state.users.length ? '<button class="button button-primary" data-create-user>＋ Thêm người dùng</button>' : "") + '</div></td></tr>') + '</tbody></table></div>';
+  viewRoot.innerHTML = pageHeader("Người dùng", "Danh sách hồ sơ học sinh đã đăng ký. Chỉ Admin được thay đổi trạng thái truy cập.") +
+    '<div class="collection-summary"><span><b>' + state.users.length + '</b> tài khoản</span><span><b>' + activeCount + '</b> đang hoạt động</span><span><b>' + (state.users.length - activeCount) + '</b> đã khóa</span></div><div class="toolbar"><div class="toolbar-left"><label class="search-field"><span>⌕</span><input id="userSearch" type="search" value="' + escapeHtml(query || "") + '" placeholder="Tìm tên hoặc email..." /></label></div></div><div class="content-table-wrap"><table class="content-table"><thead><tr><th>Thành viên</th><th>Vai trò</th><th>Trạng thái</th><th>Hoạt động học tập</th><th>Ngày thêm</th><th>Thao tác</th></tr></thead><tbody>' + (rows || '<tr><td class="table-empty" colspan="6"><div class="empty-state"><span class="empty-state-icon">♙</span><strong>' + (state.users.length ? "Không tìm thấy người dùng" : "Chưa có hồ sơ học sinh") + '</strong><p>' + (state.users.length ? "Thử tìm bằng tên hoặc email khác." : "Hồ sơ tự xuất hiện khi học sinh đăng ký và xác minh email.") + '</p></div></td></tr>') + '</tbody></table></div>';
 }
 
 function updateChrome() {
@@ -747,27 +748,29 @@ function toggleSidebar() {
   }
 }
 
-document.addEventListener("click", function (event) {
+document.addEventListener("click", async function (event) {
   const target = event.target.closest("button, a");
   if (!target) return;
   if (target.dataset.page) navigate(target.dataset.page);
   if (target.dataset.go) navigate(target.dataset.go);
   if (target.dataset.create) openEditor(target.dataset.create);
-  if (target.hasAttribute("data-create-user")) openUserEditor();
+  if (target.hasAttribute("data-create-user")) notify("Tài khoản được tạo qua trang Đăng ký; Admin không thể tạo hồ sơ đăng nhập giả.");
   if (target.dataset.edit) openEditor(target.dataset.edit, findItem(target.dataset.edit, target.dataset.id));
   if (target.dataset.delete) removeRecord(target.dataset.delete, target.dataset.id);
   if (target.dataset.preview) showEssayPreview(findItem(target.dataset.preview, target.dataset.id) || {});
-  if (target.dataset.editUser) openUserEditor(state.users.find(function (user) { return user.id === target.dataset.editUser; }));
-  if (target.dataset.deleteUser) {
-    const user = state.users.find(function (entry) { return entry.id === target.dataset.deleteUser; });
-    if (user && window.confirm('Xóa người dùng "' + user.name + '"?')) {
-      state.users = state.users.filter(function (entry) { return entry.id !== user.id; });
-      if (saveState()) { void cloudDelete("users", user.id); renderUsers(); notify("Đã xóa người dùng.", "success"); }
-    }
-  }
+  if (target.dataset.editUser || target.dataset.deleteUser) notify("Hồ sơ xác thực được quản lý trong Firebase Authentication.");
   if (target.hasAttribute("data-toggle-user")) {
     const user = state.users.find(function (entry) { return entry.id === target.dataset.toggleUser; });
-    if (user) { user.active = !user.active; user.updatedAt = Date.now(); if (saveState()) { void cloudWrite("users", user.id, user); renderUsers(); notify(user.active ? "Đã mở khóa tài khoản." : "Đã khóa tài khoản.", "success"); } }
+    if (user && user.role !== "Admin" && canSyncCloud()) {
+      const nextLocked = user.active;
+      try {
+        await firebaseApi.updateDoc(firebaseApi.doc(firestore, "users", user.id), { locked: nextLocked, updatedAt: firebaseApi.serverTimestamp() });
+        user.active = !nextLocked;
+        renderUsers();
+        notify(user.active ? "Đã mở khóa tài khoản." : "Đã khóa tài khoản.", "success");
+      } catch (error) { console.error("Could not update account status", error); notify(cloudErrorText(error), "error"); }
+    } else if (user?.role === "Admin") notify("Không thể khóa tài khoản Admin.");
+    else notify("Kết nối Firebase và dùng đúng Teacher ID để quản lý tài khoản.", "error");
   }
   if (target.hasAttribute("data-activity-user")) notify("Chưa có dữ liệu tiến độ học tập cho tài khoản này.");
   if (target.hasAttribute("data-add-question")) {

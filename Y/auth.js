@@ -1,4 +1,5 @@
 import { auth, isTeacher } from "./firebase.js";
+import { db } from "./firebase.js";
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
@@ -10,6 +11,7 @@ import {
   updateProfile,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { doc, getDoc, serverTimestamp, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const mode = document.body.dataset.authMode;
 const form = document.getElementById("authForm");
@@ -21,13 +23,42 @@ function showMessage(text, type = "") {
   message.textContent = text;
   message.className = "auth-message" + (type ? " " + type : "");
 }
-function routeUser(user) {
+async function ensureStudentProfile(user) {
+  const profileRef = doc(db, "users", user.uid);
+  const profileSnapshot = await getDoc(profileRef);
+  if (profileSnapshot.exists()) return profileSnapshot.data();
+  const profile = {
+    uid: user.uid,
+    email: user.email || "",
+    displayName: user.displayName || "Học sinh",
+    photoURL: user.photoURL || "",
+    role: "student",
+    locked: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp()
+  };
+  await setDoc(profileRef, profile);
+  return profile;
+}
+async function routeUser(user) {
   if (!user) return;
   if (!user.emailVerified) {
     showMessage("Hãy xác minh email qua hộp thư trước khi vào lớp học.", "error");
     return;
   }
-  location.replace(isTeacher(user) ? "/adminpanel/admin.html" : "/student.html");
+  if (isTeacher(user)) { location.replace("/adminpanel/admin.html"); return; }
+  try {
+    const profile = await ensureStudentProfile(user);
+    if (profile.role !== "student" || profile.locked === true) {
+      await signOut(auth);
+      showMessage("Tài khoản này hiện chưa được phép vào khu vực học sinh.", "error");
+      return;
+    }
+    location.replace("/dashboard");
+  } catch (error) {
+    console.error("Could not load student profile", error);
+    showMessage("Chưa tạo được hồ sơ học sinh trong Firestore. Hãy thử lại sau khi cấu hình Firestore Rules.", "error");
+  }
 }
 onAuthStateChanged(auth, routeUser);
 
@@ -43,6 +74,7 @@ form.addEventListener("submit", async (event) => {
       if (password !== form.elements.confirmPassword.value) throw new Error("Hai mật khẩu chưa khớp.");
       const credential = await createUserWithEmailAndPassword(auth, email, password);
       await updateProfile(credential.user, { displayName: form.elements.displayName.value.trim() });
+      await ensureStudentProfile(credential.user);
       await sendEmailVerification(credential.user);
       await signOut(auth);
       showMessage("Đã tạo tài khoản học sinh. Hãy mở email xác minh, sau đó đăng nhập để vào thư viện.", "success");

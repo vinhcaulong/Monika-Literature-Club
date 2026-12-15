@@ -36,6 +36,30 @@
         "destination": "/Y/student.html"
       },
       {
+        "source": "/dashboard",
+        "destination": "/Y/student.html"
+      },
+      {
+        "source": "/lessons",
+        "destination": "/Y/student.html"
+      },
+      {
+        "source": "/essays",
+        "destination": "/Y/student.html"
+      },
+      {
+        "source": "/exercises",
+        "destination": "/Y/student.html"
+      },
+      {
+        "source": "/login",
+        "destination": "/Y/login.html"
+      },
+      {
+        "source": "/register",
+        "destination": "/Y/register.html"
+      },
+      {
         "source": "**",
         "destination": "/Y/index.html"
       }
