@@ -402,3 +402,45 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .teacher-id-row { align-items: stretch; flex-direction: column; }
 }
 body.auth-pending .app-shell { visibility: hidden; }
+
+/* Larger, easier-to-read controls and long-form writing fields. */
+.sidebar .nav-link { min-height: 46px; font-size: 13px; }
+.sidebar .nav-caption { font-size: 10px; }
+.breadcrumbs { font-size: 13px; }
+.global-search { width: 270px; height: 42px; }
+.global-search input, .search-field input, .select-field { font-size: 13px; }
+.button { min-height: 44px; font-size: 12px; }
+.page-subtitle { font-size: 13px; line-height: 1.7; }
+.content-table th { font-size: 10px; }
+.content-table td { font-size: 12px; }
+.table-title-copy strong { font-size: 13px; }
+.table-title-copy small { font-size: 11px; }
+.collection-summary span { min-height: 33px; font-size: 11px; }
+.collection-summary b { font-size: 12px; }
+.modal { width: min(900px,100%); max-height: min(94vh,1100px); }
+.modal-header { padding: 23px 30px 18px; }
+.modal-header .eyebrow { font-size: 10px; }
+.modal-header h2 { font-size: 25px; }
+.modal-body { gap: 20px; padding: 25px 30px; }
+.modal-footer { gap: 11px; padding: 16px 30px; }
+.form-field { gap: 8px; }
+.form-field label { font-size: 13px; }
+.form-field input, .form-field select, .form-field textarea { min-height: 48px; padding: 12px 14px; font-size: 14px; }
+.form-field textarea { min-height: 130px; line-height: 1.75; }
+.form-field .body-editor { min-height: 260px; }
+.form-field .essay-body-editor { min-height: min(54vh,560px); padding: 20px; font-size: 15px; line-height: 1.9; }
+.essay-writing-field { gap: 10px; }
+.essay-writing-field .field-hint { font-size: 11px; }
+.settings-card h3 { font-size: 15px; }
+.settings-card > p { font-size: 12px; line-height: 1.7; }
+.field-hint { font-size: 11px; line-height: 1.65; }
+.image-upload-copy strong { font-size: 12px; }
+.image-upload-copy small { font-size: 10px; }
+
+@media (max-width: 760px) {
+  .modal-header { padding: 17px 18px 14px; }
+  .modal-body { gap: 16px; padding: 18px; }
+  .modal-footer { padding: 12px 18px; }
+  .form-field input, .form-field select, .form-field textarea { font-size: 16px; }
+  .form-field .essay-body-editor { min-height: 48vh; }
+}

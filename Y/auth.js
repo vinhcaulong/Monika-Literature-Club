@@ -70,7 +70,9 @@ async function routeUserOnce(user) {
     return true;
   } catch (error) {
     console.error("Could not load student profile", error);
-    showMessage("Chưa tạo được hồ sơ học sinh. Hãy kiểm tra Firestore Rules rồi đăng nhập lại.", "error");
+    showMessage(error.code === "permission-denied"
+      ? "Firestore đang từ chối tạo hồ sơ. Hãy triển khai Firestore Rules mới rồi đăng nhập lại."
+      : `Chưa tạo được hồ sơ học sinh (${error.code || "lỗi kết nối"}). Hãy thử lại sau.`, "error");
     return false;
   }
 }
@@ -87,6 +89,7 @@ form.addEventListener("submit", async (event) => {
   const email = form.elements.email.value.trim();
   const password = form.elements.password.value;
   let newlyCreatedUser = null;
+  let verificationSent = false;
 
   try {
     if (mode === "register") {
@@ -99,6 +102,8 @@ form.addEventListener("submit", async (event) => {
       newlyCreatedUser = credential.user;
       await updateProfile(credential.user, { displayName });
       await sendEmailVerification(credential.user);
+      verificationSent = true;
+      await ensureStudentProfile(credential.user);
       await signOut(auth);
       showMessage("Đăng ký thành công! Hãy mở email để xác minh tài khoản, rồi quay lại đăng nhập.", "success");
       form.reset();
@@ -122,7 +127,11 @@ form.addEventListener("submit", async (event) => {
       try { await signOut(auth); } catch (signOutError) { console.error("Could not sign out after registration error", signOutError); }
     }
     if (newlyCreatedUser) {
-      showMessage("Tài khoản đã được tạo nhưng email xác minh chưa gửi được. Hãy thử đăng nhập để gửi lại thư xác minh.", "error");
+      showMessage(verificationSent && error.code === "permission-denied"
+        ? "Đã tạo tài khoản và gửi thư xác minh, nhưng Firestore từ chối lưu hồ sơ. Hãy triển khai Firestore Rules mới, xác minh email rồi đăng nhập lại."
+        : verificationSent
+          ? "Tài khoản đã tạo và thư xác minh đã gửi. Hồ sơ sẽ được thử tạo lại khi bạn đăng nhập sau khi xác minh email."
+          : "Tài khoản đã tạo nhưng thư xác minh chưa gửi được. Hãy đăng nhập để thử gửi lại.", "error");
       return;
     }
     const messages = {

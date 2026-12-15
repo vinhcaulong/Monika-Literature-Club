@@ -63,8 +63,8 @@ function showContent(item) {
   if (item.image?.startsWith("data:image/")) {
     const image = document.createElement("img"); image.className = "detail-image"; image.src = item.image; image.alt = `Ảnh minh họa ${item.title || "nội dung"}`; content.append(image);
   }
-  const essayBody = [item.outline && `DÀN Ý CHI TIẾT\n${item.outline}`, item.introduction && `MỞ BÀI\n${item.introduction}`, item.mainBody && `THÂN BÀI\n${item.mainBody}`, item.conclusion && `KẾT BÀI\n${item.conclusion}`, item.analysis && `PHÂN TÍCH TỪNG ĐOẠN\n${item.analysis}`].filter(Boolean).join("\n\n");
-  const body = (activeLibrary === "essays" ? essayBody : item.body) || "Giáo viên chưa thêm phần nội dung chi tiết.";
+  const essayBody = [item.introduction && `MỞ BÀI\n${item.introduction}`, item.mainBody && `THÂN BÀI\n${item.mainBody}`, item.conclusion && `KẾT BÀI\n${item.conclusion}`].filter(Boolean).join("\n\n");
+  const body = (activeLibrary === "essays" ? (essayBody || item.body) : item.body) || "Giáo viên chưa thêm phần nội dung chi tiết.";
   const text = document.createElement("p"); text.textContent = body; content.append(text);
   if (activeLibrary === "exercises" && Array.isArray(item.questions)) {
     const quiz = document.createElement("div"); quiz.className = "student-quiz";

@@ -25,7 +25,7 @@ service cloud.firestore {
           'uid', 'email', 'displayName', 'photoURL', 'role', 'locked', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.uid == uid
-        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.email.lower() == request.auth.token.email.lower()
         && request.resource.data.role == 'student'
         && request.resource.data.locked == false
         && request.resource.data.displayName is string
