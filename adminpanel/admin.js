@@ -91,6 +91,18 @@ Object.assign(translations.ja, {
   "Tên website": "ウェブサイト名", "Tên quản trị viên": "管理者名", "Lời chào của Monika": "Monika の挨拶", "Dùng UID đang đăng nhập": "ログイン中の UID を使用", "Danh sách học kỳ": "学期リスト", "Thành viên": "メンバー", "Vai trò": "役割", "Trạng thái tài khoản": "アカウント状態", "Địa chỉ email *": "メールアドレス *", "Họ và tên *": "氏名 *", "Đang hoạt động": "有効", "Đã khóa": "ロック中",
   "Bạn đang xem phiên bản quản trị.": "管理画面を表示しています。", "Hãy thêm ít nhất một câu hỏi cho bộ bài tập.": "練習問題セットに問題を1つ以上追加してください。", "Bộ bài tập cần tối thiểu một câu hỏi.": "練習問題セットには問題が1つ以上必要です。"
 });
+Object.assign(translations.en, {
+  "Ảnh gốc vượt quá 10 MB. Hãy chọn ảnh nhỏ hơn.": "The original image exceeds 10 MB. Choose a smaller image.",
+  "Nội dung quá lớn để lưu an toàn trong Firestore. Hãy giảm dung lượng ảnh hoặc nội dung.": "This item is too large to save safely in Firestore. Reduce the image or text size.",
+  "Trình duyệt không hỗ trợ nén ảnh.": "This browser does not support image compression.",
+  "Không thể nén ảnh đủ nhỏ để lưu an toàn trong Firestore.": "The image could not be compressed enough to fit safely in Firestore."
+});
+Object.assign(translations.ja, {
+  "Ảnh gốc vượt quá 10 MB. Hãy chọn ảnh nhỏ hơn.": "元の画像が 10 MB を超えています。小さい画像を選んでください。",
+  "Nội dung quá lớn để lưu an toàn trong Firestore. Hãy giảm dung lượng ảnh hoặc nội dung.": "Firestore に安全に保存するには大きすぎます。画像または本文を小さくしてください。",
+  "Trình duyệt không hỗ trợ nén ảnh.": "このブラウザーは画像圧縮に対応していません。",
+  "Không thể nén ảnh đủ nhỏ để lưu an toàn trong Firestore.": "Firestore に保存できるサイズまで画像を圧縮できませんでした。"
+});
 const originalTextNodes = new WeakMap();
 const originalAttributes = new WeakMap();
 
