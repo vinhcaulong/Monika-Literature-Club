@@ -6,7 +6,7 @@ let firebaseApi = null;
 let firebaseAuth = null;
 let firestore = null;
 let signedInUser = null;
-let language = localStorage.getItem("monika-studio-language") || "vi";
+let language = localStorage.getItem("monika-language") || localStorage.getItem("monika-studio-language") || "vi";
 try {
   const [authSdk, firestoreSdk] = await Promise.all([
     import("https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js"),
@@ -25,7 +25,8 @@ const pageInfo = {
   lessons: { title: "Bài học", description: "Quản lý bài học theo học kỳ, sắp xếp thứ tự và kiểm soát trạng thái xuất bản.", icon: "▤", singular: "bài học", plural: "bài học", fields: true },
   essays: { title: "Văn mẫu", description: "Tạo bài văn theo thể loại, liên kết bài học và biên tập từng phần rõ ràng.", icon: "✎", singular: "bài văn", plural: "bài văn", fields: true },
   exercises: { title: "Bài tập", description: "Tạo bộ câu hỏi trắc nghiệm hoặc tự luận, kèm đáp án, lời giải và mức độ.", icon: "▦", singular: "bộ bài tập", plural: "bộ bài tập", fields: true },
-  knowledge: { title: "Kiến thức Monika AI", description: "Chỉ nội dung đã xuất bản mới được đánh dấu sẵn sàng làm nguồn kiến thức cho Monika AI.", icon: "✧", singular: "mục kiến thức", plural: "mục kiến thức", fields: true }
+  knowledge: { title: "Kiến thức Monika AI", description: "Chỉ nội dung đã xuất bản mới được đánh dấu sẵn sàng làm nguồn kiến thức cho Monika AI.", icon: "✧", singular: "mục kiến thức", plural: "mục kiến thức", fields: true },
+  messages: { title: "Tin nhắn học sinh", description: "Trao đổi riêng với học sinh trong tài khoản Monika.", icon: "✉" }
 };
 
 const defaults = {
@@ -35,7 +36,7 @@ const defaults = {
 };
 const translations = {
   en: {
-    "Không gian quản trị": "Admin workspace", "KHÔNG GIAN LÀM VIỆC": "WORKSPACE", "THƯ VIỆN NỘI DUNG": "CONTENT LIBRARY", "HỆ THỐNG": "SYSTEM",
+    "Không gian quản trị": "Admin workspace", "KHÔNG GIAN LÀM VIỆC": "WORKSPACE", "THƯ VIỆN NỘI DUNG": "CONTENT LIBRARY", "HỆ THỐNG": "SYSTEM", "Ngôn ngữ": "Language", "Tin nhắn học sinh": "Student messages", "Trao đổi riêng với học sinh trong tài khoản Monika.": "Private conversations with students in Monika.", "Chưa có tin nhắn nào.": "No messages yet.", "Tin nhắn riêng từ học sinh sẽ xuất hiện tại đây.": "Private messages from students will appear here.", "Trao đổi bài học": "Lesson question", "Không tải được tin nhắn.": "Could not load messages.", "Hãy triển khai Firestore Rules mới và kiểm tra quyền Admin.": "Deploy the updated Firestore Rules and check Admin access.", "Học sinh": "Student", "Cô giáo": "Teacher", "Trả lời học sinh…": "Reply to this student…", "Gửi trả lời": "Send reply", "Đang tải tin nhắn…": "Loading messages…", "Đã gửi trả lời.": "Reply sent.", "Không gửi được trả lời. Hãy kiểm tra Firestore Rules.": "Could not send the reply. Check Firestore Rules.", "Chưa có email hồ sơ": "No profile email",
     "Tổng quan": "Dashboard", "Bài học": "Lessons", "Văn mẫu": "Essays", "Bài tập": "Exercises", "Kiến thức Monika AI": "Monika AI Knowledge", "Người dùng": "Users", "Cài đặt": "Settings",
     "Quản trị viên": "Administrator", "Chỉ lưu trên thiết bị": "Saved on this device", "Đã kết nối Firebase": "Firebase connected", "Đã đồng bộ Firebase": "Synced to Firebase", "Đang tải dữ liệu từ Firebase...": "Loading data from Firebase...", "Đăng nhập Google": "Sign in with Google", "Đăng xuất": "Sign out", "Kết nối Firebase": "Connect Firebase", "Firebase chưa tải được": "Firebase unavailable", "Teacher ID không trùng tài khoản Google": "Teacher ID does not match Google account", "Lỗi đồng bộ Firebase": "Firebase sync error", "Không tải được dữ liệu Firebase": "Could not load Firebase data",
     "Tìm nội dung...": "Search content...", "Thông báo": "Notifications", "MONIKA LITERATURE CLUB · ADMIN STUDIO": "MONIKA LITERATURE CLUB · ADMIN STUDIO", "Xin chào, ": "Welcome, ", "Không gian sáng tạo của bạn": "Your creative space", "Không gian của bạn": "Your workspace", "Một cái nhìn nhanh về thư viện nội dung hiện tại.": "A quick look at your content library.", "Tùy chỉnh không gian ↗": "Customize workspace ↗", "Tổng bài học": "Total lessons", "Tổng văn mẫu": "Total essays", "Tổng bài tập": "Total exercises", "Kho kiến thức AI": "AI knowledge base", "đang xuất bản": "published", "Hoạt động gần đây": "Recent activity", "nội dung trong thư viện": "items in your library", "Quản lý nội dung": "Manage content", "Chưa có hoạt động nào.": "No recent activity yet.", "Hãy tạo nội dung đầu tiên của bạn nhé!": "Create your first item to get started!", "Góc hình ảnh": "Image gallery", "Thêm ảnh bìa cho không gian": "Add a cover image", "Thêm ảnh +": "Add image +", "Ảnh chào mừng": "Welcome artwork", "Tùy chỉnh trong Cài đặt": "Customize in Settings", "Ảnh đại diện": "Profile picture", "Hồ sơ quản trị": "Admin profile", "Ảnh của bạn": "Your image", "Nhấn để tải ảnh lên": "Click to upload",
@@ -104,6 +105,14 @@ Object.assign(translations.ja, {
   "Không thể nén ảnh đủ nhỏ để lưu an toàn trong Firestore.": "Firestore に保存できるサイズまで画像を圧縮できませんでした。"
 });
 const originalTextNodes = new WeakMap();
+Object.assign(translations.ja, {
+  "Ngôn ngữ": "言語", "“Mỗi trang sách mở ra một thế giới mới.”": "「本を一ページ開けば、新しい世界が広がる。」", "◉ Xem trước": "◉ プレビュー", "XEM TRƯỚC · BẢN XEM CỦA HỌC SINH": "プレビュー · 生徒向け表示",
+  "Tin nhắn học sinh": "生徒からのメッセージ", "Trao đổi riêng với học sinh trong tài khoản Monika.": "Monikaの生徒と個別にやり取りします。", "Chưa có tin nhắn nào.": "メッセージはまだありません。", "Tin nhắn riêng từ học sinh sẽ xuất hiện tại đây.": "生徒からの個別メッセージがここに表示されます。", "Trao đổi bài học": "レッスンについての相談", "Học sinh": "生徒", "Cô giáo": "先生", "Trả lời học sinh…": "生徒に返信…", "Gửi trả lời": "返信を送信", "Đang tải tin nhắn…": "メッセージを読み込み中…", "Đã gửi trả lời.": "返信を送信しました。", "Không gửi được trả lời. Hãy kiểm tra Firestore Rules.": "返信できませんでした。Firestore Rulesを確認してください。", "Không tải được tin nhắn.": "メッセージを読み込めません。", "Hãy triển khai Firestore Rules mới và kiểm tra quyền Admin.": "Firestore Rulesを更新し、管理者権限を確認してください。", "Chưa có email hồ sơ": "プロフィールのメールなし"
+});
+Object.assign(translations.en, {
+  "“Mỗi trang sách mở ra một thế giới mới.”": "“Every book opens a new world.”", "◉ Xem trước": "◉ Preview", "XEM TRƯỚC · BẢN XEM CỦA HỌC SINH": "PREVIEW · STUDENT VIEW",
+  "Tin nhắn riêng từ học sinh sẽ xuất hiện tại đây.": "Private messages from students will appear here.", "Trao đổi bài học": "Lesson question", "Không tải được tin nhắn.": "Could not load messages.", "Hãy triển khai Firestore Rules mới và kiểm tra quyền Admin.": "Deploy the updated Firestore Rules and check Admin access."
+});
 const originalAttributes = new WeakMap();
 
 function tr(value) {
@@ -115,6 +124,7 @@ function tr(value) {
 function applyLanguage(nextLanguage) {
   language = translations[nextLanguage] ? nextLanguage : "vi";
   localStorage.setItem("monika-studio-language", language);
+  localStorage.setItem("monika-language", language);
   document.documentElement.lang = language === "ja" ? "ja" : language;
   if (typeof currentPage !== "undefined") {
     const pageTitle = pageInfo[currentPage]?.title || (currentPage === "users" ? "Người dùng" : "Cài đặt");
@@ -122,6 +132,7 @@ function applyLanguage(nextLanguage) {
   }
   const selector = document.getElementById("languageSelect");
   if (selector) selector.value = language;
+  window.dispatchEvent(new CustomEvent("monika-language-changed", { detail: { language } }));
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let node;
   while ((node = walker.nextNode())) {
@@ -131,7 +142,8 @@ function applyLanguage(nextLanguage) {
     if (!trimmed) continue;
     let translated = tr(trimmed);
     if (language !== "vi" && trimmed.startsWith("Xin chào, ")) translated = (language === "en" ? "Welcome, " : "こんにちは、") + trimmed.slice("Xin chào, ".length);
-    if (translated !== trimmed) node.nodeValue = raw.replace(trimmed, translated);
+    const nextValue = translated === trimmed ? raw : raw.replace(trimmed, translated);
+    if (node.nodeValue !== nextValue) node.nodeValue = nextValue;
   }
   document.querySelectorAll("[placeholder], [aria-label]").forEach(function (element) {
     let original = originalAttributes.get(element);
@@ -268,6 +280,7 @@ async function loadCloudData() {
     if (currentPage === "dashboard") renderDashboard();
     else if (currentPage === "settings") renderSettings();
     else if (currentPage === "users") renderUsers();
+    else if (currentPage === "messages") void renderMessages();
     else renderCollection(currentPage);
     setCloudStatus("connected", "Đã kết nối Firebase");
   } catch (error) {
@@ -358,6 +371,7 @@ function navigate(page) {
   if (page === "dashboard") renderDashboard();
   else if (page === "users") renderUsers();
   else if (page === "settings") renderSettings();
+  else if (page === "messages") void renderMessages();
   else renderCollection(page);
   closeSidebar();
   viewRoot.focus({ preventScroll: true });
@@ -708,6 +722,40 @@ function renderUsers(query) {
     '<div class="collection-summary"><span><b>' + state.users.length + '</b> tài khoản</span><span><b>' + activeCount + '</b> đang hoạt động</span><span><b>' + (state.users.length - activeCount) + '</b> đã khóa</span></div><div class="toolbar"><div class="toolbar-left"><label class="search-field"><span>⌕</span><input id="userSearch" type="search" value="' + escapeHtml(query || "") + '" placeholder="Tìm tên hoặc email..." /></label></div></div><div class="content-table-wrap"><table class="content-table"><thead><tr><th>Thành viên</th><th>Vai trò</th><th>Trạng thái</th><th>Hoạt động học tập</th><th>Ngày thêm</th><th>Thao tác</th></tr></thead><tbody>' + (rows || '<tr><td class="table-empty" colspan="6"><div class="empty-state"><span class="empty-state-icon">♙</span><strong>' + (state.users.length ? "Không tìm thấy người dùng" : "Chưa có hồ sơ học sinh") + '</strong><p>' + (state.users.length ? "Thử tìm bằng tên hoặc email khác." : "Hồ sơ tự xuất hiện khi học sinh đăng ký và xác minh email.") + '</p></div></td></tr>') + '</tbody></table></div>';
 }
 
+async function renderMessages() {
+  viewRoot.innerHTML = pageHeader("Tin nhắn học sinh", "Trao đổi riêng với học sinh trong tài khoản Monika.") + '<div class="message-inbox"><p class="inbox-loading">Đang tải tin nhắn…</p></div>';
+  if (!firebaseApi || !firestore || !signedInUser) return;
+  try {
+    const snapshot = await firebaseApi.getDocs(firebaseApi.query(firebaseApi.collectionGroup(firestore, "messages"), firebaseApi.limit(350)));
+    const groups = new Map();
+    snapshot.docs.forEach(function (entry) {
+      const uid = entry.ref.parent.parent?.id;
+      if (!uid) return;
+      if (!groups.has(uid)) groups.set(uid, []);
+      groups.get(uid).push({ ...entry.data(), id: entry.id });
+    });
+    const profileByUid = new Map(state.users.map(function (user) { return [user.id, user]; }));
+    const conversations = Array.from(groups.entries()).map(function ([uid, messages]) {
+      messages.sort(function (a, b) { return (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0); });
+      return { uid: uid, messages: messages, profile: profileByUid.get(uid) || {} };
+    }).sort(function (a, b) { return (b.messages.at(-1)?.createdAt?.toMillis?.() || 0) - (a.messages.at(-1)?.createdAt?.toMillis?.() || 0); });
+    const container = viewRoot.querySelector(".message-inbox");
+    if (!conversations.length) { container.innerHTML = '<div class="inbox-empty"><span>✉</span><strong>Chưa có tin nhắn nào.</strong><p>Tin nhắn riêng từ học sinh sẽ xuất hiện tại đây.</p></div>'; return; }
+    container.innerHTML = conversations.map(function (conversation) {
+      const last = conversation.messages.at(-1);
+      const person = conversation.profile;
+      const transcript = conversation.messages.map(function (message) {
+        const time = message.createdAt?.toDate ? formatDate(message.createdAt.toDate().getTime()) : "";
+        return '<article class="inbox-message ' + (message.authorRole === "teacher" ? "teacher" : "student") + '"><div><strong>' + (message.authorRole === "teacher" ? "Cô giáo" : "Học sinh") + '</strong><time>' + escapeHtml(time) + '</time></div>' + (message.subject ? '<b class="message-subject">' + escapeHtml(message.subject) + '</b>' : "") + '<p>' + escapeHtml(message.text) + '</p></article>';
+      }).join("");
+      return '<section class="inbox-thread"><header><div class="user-table-avatar">' + escapeHtml((person.name || person.email || "H").slice(0, 1).toUpperCase()) + '</div><div><strong>' + escapeHtml(person.name || "Học sinh") + '</strong><small>' + escapeHtml(person.email || "Chưa có email hồ sơ") + ' · ' + conversation.messages.length + ' tin nhắn</small></div><span class="thread-subject">' + escapeHtml(last?.subject || "Trao đổi bài học") + '</span></header><div class="inbox-transcript">' + transcript + '</div><form class="inbox-reply-form" data-reply-uid="' + escapeHtml(conversation.uid) + '"><textarea name="text" maxlength="2500" rows="2" required placeholder="Trả lời học sinh…"></textarea><button class="button button-primary" type="submit">Gửi trả lời ↗</button></form></section>';
+    }).join("");
+  } catch (error) {
+    console.error("Could not load teacher inbox", error);
+    viewRoot.querySelector(".message-inbox").innerHTML = '<div class="inbox-empty"><strong>Không tải được tin nhắn.</strong><p>Hãy triển khai Firestore Rules mới và kiểm tra quyền Admin.</p></div>';
+  }
+}
+
 function updateChrome() {
   const info = pageInfo[currentPage] || { title: currentPage === "users" ? "Người dùng" : "Cài đặt" };
   document.getElementById("breadcrumbCurrent").textContent = info.title;
@@ -844,6 +892,17 @@ document.addEventListener("change", function (event) {
 document.addEventListener("submit", function (event) {
   if (event.target === editorForm) saveEditor(event);
   if (event.target.id === "settingsForm") { event.preventDefault(); saveSettings(event.target); }
+  if (event.target.matches("[data-reply-uid]")) {
+    event.preventDefault();
+    const form = event.target;
+    const text = form.elements.text.value.trim();
+    if (!text || !firebaseApi || !signedInUser) return;
+    const button = form.querySelector("button"); button.disabled = true;
+    firebaseApi.addDoc(firebaseApi.collection(firestore, "teacherMessages", form.dataset.replyUid, "messages"), {
+      authorUid: signedInUser.uid, authorRole: "teacher", text: text, createdAt: firebaseApi.serverTimestamp()
+    }).then(function () { notify("Đã gửi trả lời.", "success"); void renderMessages(); })
+      .catch(function (error) { console.error("Could not send teacher reply", error); notify("Không gửi được trả lời. Hãy kiểm tra Firestore Rules.", "error"); button.disabled = false; });
+  }
 });
 
 editorForm.addEventListener("input", function (event) {
@@ -856,6 +915,8 @@ document.getElementById("menuButton").addEventListener("click", toggleSidebar);
 scrim.addEventListener("click", closeSidebar);
 document.getElementById("currentYear").textContent = new Date().getFullYear();
 document.getElementById("languageSelect").addEventListener("change", function (event) { applyLanguage(event.target.value); });
+window.addEventListener("storage", function (event) { if (event.key === "monika-language" && translations[event.newValue]) applyLanguage(event.newValue); });
+window.addEventListener("monika-language-changed", function (event) { if (event.detail?.language && event.detail.language !== language) applyLanguage(event.detail.language); });
 document.getElementById("globalSearch").addEventListener("keydown", function (event) { if (event.key === "Enter") { const query = event.target.value.trim(); const match = allRecords().find(function (item) { return item.title.toLocaleLowerCase("vi").includes(query.toLocaleLowerCase("vi")); }); if (match) { navigate(match.type); document.getElementById("collectionSearch").value = query; renderCollection(match.type, query); } } });
 document.addEventListener("keydown", function (event) {
   if (event.key === "Escape") {

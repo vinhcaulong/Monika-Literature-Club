@@ -6,12 +6,16 @@
     <meta name="theme-color" content="#f8f6fb" />
     <meta name="description" content="Bảng điều khiển quản trị Monika Literature Club" />
     <title>Monika Studio · Quản trị</title>
+    <link rel="icon" type="image/jpeg" href="/Y/assets/monika-favicon.jpg" />
+    <link rel="apple-touch-icon" href="/Y/assets/monika-favicon.jpg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="admin.css" />
+    <link rel="stylesheet" href="admin-tools.css" />
     <script type="module" src="admin.js"></script>
-  </head>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Serif+JP:wght@500;600;700&display=swap" rel="stylesheet" />
+</head>
   <body class="auth-pending">
     <div class="app-shell">
       <div class="sidebar-scrim" id="sidebarScrim"></div>
@@ -33,6 +37,7 @@
           <button class="nav-link" data-page="essays"><span class="nav-icon">✎</span><span>Văn mẫu</span><span class="nav-count" data-count="essays">0</span></button>
           <button class="nav-link" data-page="exercises"><span class="nav-icon">▦</span><span>Bài tập</span><span class="nav-count" data-count="exercises">0</span></button>
           <button class="nav-link" data-page="knowledge"><span class="nav-icon">✧</span><span>Kiến thức Monika AI</span></button>
+          <button class="nav-link" data-page="messages"><span class="nav-icon">✉</span><span>Tin nhắn học sinh</span></button>
           <p class="nav-caption nav-caption-spaced">HỆ THỐNG</p>
           <button class="nav-link" data-page="users"><span class="nav-icon">♙</span><span>Người dùng</span></button>
           <button class="nav-link" data-page="settings"><span class="nav-icon">⚙</span><span>Cài đặt</span></button>
@@ -55,7 +60,7 @@
           </div>
           <div class="topbar-right">
             <label class="global-search"><span>⌕</span><input id="globalSearch" type="search" placeholder="Tìm nội dung..." aria-label="Tìm nội dung" /><kbd>Ctrl K</kbd></label>
-            <label class="language-control" aria-label="Language"><span>文</span><select id="languageSelect"><option value="vi">VI</option><option value="en">EN</option><option value="ja">日本語</option></select></label>
+            <label class="language-control" aria-label="Ngôn ngữ"><span>文</span><select id="languageSelect"><option value="vi">VI</option><option value="en">EN</option><option value="ja">日本語</option></select></label>
             <div class="cloud-control"><span class="cloud-state" id="cloudState"><i></i><span id="cloudStatus">Chỉ lưu trên thiết bị</span></span><button class="button button-secondary cloud-button" id="cloudAuthButton" type="button">Kết nối Firebase</button></div>
             <button class="icon-button notification-button" id="notificationButton" aria-label="Thông báo">♧<i></i></button>
             <span class="topbar-divider"></span>

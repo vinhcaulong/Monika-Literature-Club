@@ -87,7 +87,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
     match /publishedKnowledge/{id} {
-      allow get, list: if isAdmin();
+      allow get, list: if isAdmin() || (isStudent() && resource.data.status == 'published');
       allow create, update, delete: if isAdmin();
     }
 
@@ -102,6 +102,31 @@ service cloud.firestore {
     }
     match /ai_chats/{uid}/{document=**} {
       allow read, write: if isStudent() && request.auth.uid == uid;
+    }
+    match /teacherMessages/{uid}/messages/{messageId} {
+      allow get, list: if isAdmin() || (isStudent() && request.auth.uid == uid);
+      allow create: if (isStudent() && request.auth.uid == uid
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorRole == 'student'
+          && request.resource.data.keys().hasOnly(['authorUid', 'authorRole', 'subject', 'text', 'createdAt'])
+          && (!request.resource.data.keys().hasAny(['subject'])
+            || (request.resource.data.subject is string && request.resource.data.subject.size() <= 100))
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2500)
+        || (isAdmin()
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.authorRole == 'teacher'
+          && request.resource.data.keys().hasOnly(['authorUid', 'authorRole', 'text', 'createdAt'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 2500);
+      allow update, delete: if false;
+    }
+    // Collection-group reads need a recursive rule for the collection ID.
+    // Keep this rule Admin-only; student access stays scoped to their own UID path above.
+    match /{path=**}/messages/{messageId} {
+      allow get, list: if isAdmin();
     }
 
     match /{document=**} {
